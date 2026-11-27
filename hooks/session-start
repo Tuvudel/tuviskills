@@ -58,6 +58,8 @@ case "$format" in
     printf '{\n  "additional_context": "%s"\n}\n' "$context" ;;
   claude|codex)
     printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' "$context" ;;
+  antigravity)
+    printf '{\n  "injectSteps": [\n    {\n      "systemMessage": {\n        "systemMessage": "%s"\n      }\n    }\n  ]\n}\n' "$context" ;;
   *)
     printf '{\n  "additionalContext": "%s"\n}\n' "$context" ;;
 esac

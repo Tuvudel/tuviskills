@@ -1,11 +1,11 @@
-# Installs the plugin-free integrations for Codex, Cursor, and Claude Code:
+# Installs the plugin-free integrations for Codex, Cursor, Claude Code, and Antigravity:
 #   - SessionStart hook that injects rules/pstack-default.md (hooks/run-hook.cmd -> hooks/session-start)
 #   - subagent definitions from agents/ and vendor/pstack/agents/
-#   - vendored pstack skills (vendor/pstack/skills) as per-skill junctions in ~/.codex/skills (Codex; Cursor also reads it)
-#     and ~/.claude/skills (Claude Code), next to the personal skills
+#   - vendored pstack skills (vendor/pstack/skills) as per-skill junctions in ~/.codex/skills (Codex; Cursor also reads it),
+#     ~/.claude/skills (Claude Code), and ~/.gemini/config/skills (Antigravity), next to the personal skills
 #   - the always-on pstack rule: ~/.cursor/rules/pstack-default.mdc, a managed block in ~/.codex/AGENTS.md
-#     (with the Codex adapter harness/codex.md) and in ~/.claude/CLAUDE.md
-#   - the personal rule block in ~/.claude/CLAUDE.md
+#     (with the Codex adapter harness/codex.md), ~/.claude/CLAUDE.md, and ~/.gemini/config/GEMINI.md
+#   - the personal rule block in ~/.claude/CLAUDE.md and ~/.gemini/config/GEMINI.md
 # Idempotent: re-running replaces only entries this script owns. Existing hooks, agents and files are never
 # overwritten; every modified JSON/MD file is backed up next to itself as <name>.agent-skills-<timestamp>.bak.
 [CmdletBinding(SupportsShouldProcess)]
@@ -14,7 +14,8 @@ param(
     [string]$CodexHomePath,
     [switch]$SkipHooks,
     [switch]$SkipAgents,
-    [switch]$SkipClaude
+    [switch]$SkipClaude,
+    [switch]$SkipAntigravity
 )
 $ErrorActionPreference = 'Stop'
 # Windows PowerShell 5.1 serializes arrays as {value,Count} while this type data is loaded.
@@ -88,6 +89,19 @@ if (-not $SkipHooks) {
     $configToml = Join-Path $CodexHomePath 'config.toml'
     if ((Test-Path -LiteralPath $configToml) -and (Select-String -LiteralPath $configToml -Pattern '^\s*\[\[?hooks' -Quiet)) {
         Write-Warning "$configToml also defines inline [hooks]; Codex merges both and warns. Prefer one representation."
+    }
+    if (-not $SkipAntigravity) {
+        # Antigravity: ~/.gemini/config/hooks.json
+        $agyHooksPath = Join-Path $profileRoot '.gemini/config/hooks.json'
+        $agyHooks = Read-JsonObject $agyHooksPath
+        Set-Member $agyHooks 'tuviskills-pstack' ([pscustomobject]@{
+            SessionStart = @([pscustomobject]@{
+                type = 'command'
+                command = "`"$hookCmd`" session-start antigravity"
+                timeout = 15
+            })
+        })
+        Save-Text $agyHooksPath (($agyHooks | ConvertTo-Json -Depth 20) + "`n")
     }
 }
 
@@ -206,4 +220,15 @@ if (-not $SkipClaude) {
     else { $text = ($text.TrimEnd() + "`n`n" + $block).TrimStart() }
     Save-Text $claudeMd ($text.TrimEnd() + "`n")
 }
-Write-Output 'Integrations done. Restart Cursor and Claude Code; in Codex run /hooks once to trust the new SessionStart hook.'
+
+if (-not $SkipAntigravity) {
+    # Antigravity discovers global skills and rules under ~/.gemini/config/.
+    Sync-SkillLinks (Join-Path $profileRoot '.gemini/config/skills') $pstackLinks
+    $agyGeminiMd = Join-Path $profileRoot '.gemini/config/GEMINI.md'
+    Set-ManagedBlock $agyGeminiMd 'pstack-default' (Expand-Rule 'pstack-default.md')
+    $agyModels = ([IO.File]::ReadAllText((Join-Path $repo 'rules/pstack-models.antigravity.md')) -replace "`r`n", "`n").Trim()
+    Set-ManagedBlock $agyGeminiMd 'pstack-models' $agyModels
+    $personalRule = ([IO.File]::ReadAllText((Join-Path $repo 'rules/personal-engineering.md')) -replace "`r`n", "`n").Trim()
+    Set-ManagedBlock $agyGeminiMd 'personal-engineering' $personalRule
+}
+Write-Output 'Integrations done. Restart Cursor, Claude Code, and Antigravity; in Codex run /hooks once to trust the new SessionStart hook.'
