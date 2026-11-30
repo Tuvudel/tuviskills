@@ -223,7 +223,9 @@ if (-not $SkipClaude) {
 
 if (-not $SkipAntigravity) {
     # Antigravity discovers global skills and rules under ~/.gemini/config/.
-    Sync-SkillLinks (Join-Path $profileRoot '.gemini/config/skills') $pstackLinks
+    $agyLinks = $pstackLinks.Clone()
+    foreach ($dir in Get-ChildItem -LiteralPath (Join-Path $repo 'skills') -Directory) { $agyLinks[$dir.Name] = $dir.FullName }
+    Sync-SkillLinks (Join-Path $profileRoot '.gemini/config/skills') $agyLinks
     $agyGeminiMd = Join-Path $profileRoot '.gemini/config/GEMINI.md'
     Set-ManagedBlock $agyGeminiMd 'pstack-default' (Expand-Rule 'pstack-default.md')
     $agyModels = ([IO.File]::ReadAllText((Join-Path $repo 'rules/pstack-models.antigravity.md')) -replace "`r`n", "`n").Trim()
