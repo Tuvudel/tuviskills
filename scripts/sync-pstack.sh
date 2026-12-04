@@ -8,12 +8,36 @@ set -euo pipefail
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dest="$repo/vendor/pstack"
 lock="$repo/vendor/pstack.lock"
+mode_manifest="$repo/vendor/pstack.modes"
 upstream="https://github.com/cursor/plugins.git"
 
 tree_of_vendor() {
-  # Git tree id of the working copy of vendor/pstack, computed with a scratch index.
-  local idx; idx="$(mktemp)"; rm -f "$idx"
+  # Rebuild upstream file modes because Windows does not report executable bits for new files.
+  local idx mode path
+  idx="$(mktemp)"; rm -f "$idx"
   GIT_INDEX_FILE="$idx" git -C "$repo" add -f -A -- vendor/pstack
+  GIT_INDEX_FILE="$idx" git -C "$repo" ls-files -z -- vendor/pstack |
+    GIT_INDEX_FILE="$idx" xargs -0 -n 100 git --literal-pathspecs -C "$repo" update-index --chmod=-x --
+  if [[ ! -f "$mode_manifest" ]]; then
+    echo "Missing pstack mode manifest: $mode_manifest" >&2
+    rm -f "$idx"; return 1
+  fi
+  while IFS=$'\t' read -r mode path; do
+    [[ -n "$mode" ]] || continue
+    case "$mode" in
+      100755)
+        case "$path" in
+          skills/*) ;;
+          *) echo "Invalid pstack executable path: $path" >&2; rm -f "$idx"; return 1 ;;
+        esac
+        GIT_INDEX_FILE="$idx" git --literal-pathspecs -C "$repo" update-index --chmod=+x -- "vendor/pstack/$path"
+        ;;
+      *)
+        echo "Unsupported pstack mode $mode for $path." >&2
+        rm -f "$idx"; return 1
+        ;;
+    esac
+  done < "$mode_manifest"
   GIT_INDEX_FILE="$idx" git -C "$repo" write-tree --prefix=vendor/pstack/
   rm -f "$idx"
 }
@@ -45,6 +69,25 @@ if command -v rsync >/dev/null; then
 else
   rm -rf "$dest" && cp -a "$work/pstack" "$dest"
 fi
+python3 - "$work" "$sha" "$mode_manifest" <<'PY'
+import subprocess, sys
+work, sha, output = sys.argv[1:]
+records = subprocess.check_output(["git", "-C", work, "ls-tree", "-r", "-z", f"{sha}:pstack"]).split(b"\0")
+rows = []
+for record in records:
+    if not record:
+        continue
+    header, path = record.split(b"\t", 1)
+    mode, _kind, _oid = header.split(b" ", 2)
+    path = path.decode("utf-8")
+    if mode == b"100644":
+        continue
+    if mode != b"100755" or not path.startswith("skills/"):
+        raise SystemExit(f"Unsupported pstack mode {mode.decode()} for {path}")
+    rows.append(f"100755\t{path}\n")
+with open(output, "w", encoding="utf-8", newline="\n") as f:
+    f.writelines(rows)
+PY
 printf 'source=%s\npath=pstack\ncommit=%s\ntree=%s\nversion=%s\n' "$upstream" "$sha" "$tree" "$version" > "$lock"
 # Keep the UPSTREAM.md pstack row in sync with the lock.
 python3 - "$repo/UPSTREAM.md" "$sha" "$version" <<'PY'

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Regenerate inventory.json and INVENTORY.md from skills/. Keeps original_locations, broken_shortcuts, excluded."""
+"""Regenerate the skill inventory from tracked and non-ignored skill folders."""
 import hashlib, json, re
 from pathlib import Path
+from skill_folders import autocrlf_enabled, repository_index_eols, repository_skill_files
 root = Path(__file__).resolve().parents[1]
 old = json.loads((root / 'inventory.json').read_text(encoding='utf-8'))
 prev = {s['name']: s for s in old.get('skills', [])}
 lock = dict(l.split('=', 1) for l in (root / 'vendor' / 'pstack.lock').read_text().split())
 vendor_skills = root / 'vendor' / 'pstack' / 'skills'
+index_eols = repository_index_eols(root)
+normalize_new_text = autocrlf_enabled(root)
 def fm(text):
     m = re.match(r'---\r?\n(.*?)\r?\n---', text, re.S); d = {}; k = None
     for line in m.group(1).splitlines():
@@ -16,12 +19,25 @@ def fm(text):
         elif k and line.startswith(' '):
             d[k] = (d[k] + ' ' + line.strip()).strip()
     return d
+def file_hash(path):
+    data = path.read_bytes()
+    indexed_eol = index_eols.get(path.relative_to(root).as_posix())
+    normalize = indexed_eol == 'i/lf' or (indexed_eol is None and normalize_new_text)
+    if normalize and b'\0' not in data:
+        try:
+            data.decode('utf-8')
+        except UnicodeDecodeError:
+            pass
+        else:
+            data = data.replace(b'\r\n', b'\n')
+    return hashlib.sha256(data).hexdigest()
+
 skills = []
-for folder in sorted(p for p in (root / 'skills').iterdir() if p.is_dir()):
+for folder, visible_files in repository_skill_files(root, root / 'skills').items():
     meta = fm((folder / 'SKILL.md').read_text(encoding='utf-8'))
     name = meta['name']
-    files = {str(f.relative_to(folder)).replace('\\', '/'): hashlib.sha256(f.read_bytes()).hexdigest()
-             for f in sorted(folder.rglob('*')) if f.is_file()}
+    files = {str(f.relative_to(folder)).replace('\\', '/'): file_hash(f)
+             for f in visible_files}
     entry = {'name': name, 'path': 'skills/' + folder.name, 'description': meta.get('description', ''),
              'original_locations': prev.get(name, {}).get('original_locations', []), 'files': files}
     skills.append(entry)

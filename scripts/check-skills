@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Validate the skills library. Exit 1 on any error.
 
-Checks: every skills/<folder>/ has SKILL.md with YAML frontmatter, a `name` equal to the folder,
+Checks: every repository-visible skills/<folder>/ has SKILL.md with YAML frontmatter, a `name` equal to the folder,
 and a non-empty `description`; names are unique; no nested skills; routing tables in the entry
 skills only name existing skills; rejected tools are not referenced; inventory.json matches.
 Usage: scripts/check-skills [--root PATH] [--no-inventory]
 """
 import json, re, sys
 from pathlib import Path
+from skill_folders import repository_skill_files
 
 args = sys.argv[1:]
 root = Path(args[args.index('--root') + 1]) if '--root' in args else Path(__file__).resolve().parents[1]
@@ -17,6 +18,9 @@ vendor_dir = root / 'vendor' / 'pstack' / 'skills'
 vendor_names = {p.name for p in vendor_dir.iterdir() if p.is_dir()} if vendor_dir.is_dir() else set()
 BANNED = re.compile(r'\bgstack\b', re.I)
 errors, names = [], {}
+
+skill_files = repository_skill_files(root, skills_dir)
+skill_folders = list(skill_files)
 
 def frontmatter(text):
     m = re.match(r'---\r?\n(.*?)\r?\n---\r?\n', text, re.S)
@@ -32,7 +36,7 @@ def frontmatter(text):
             fm[key] = (fm[key] + ' ' + line.strip()).strip()
     return fm
 
-for folder in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
+for folder in skill_folders:
     skill = folder / 'SKILL.md'
     if not skill.is_file():
         errors.append(f'{folder.name}: missing SKILL.md'); continue
@@ -51,11 +55,12 @@ for folder in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
     if name in names:
         errors.append(f'duplicate name "{name}": {names[name]} and {folder.name}')
     names[name or folder.name] = folder.name
-    for nested in folder.rglob('SKILL.md'):
-        if nested != skill and 'examples' not in nested.parts and 'evals' not in nested.parts:
+    for nested in skill_files[folder]:
+        if nested.name == 'SKILL.md' and nested != skill and 'examples' not in nested.parts and 'evals' not in nested.parts:
             errors.append(f'{folder.name}: nested skill {nested.relative_to(skills_dir)}')
 
-for f in list(skills_dir.rglob('*.md')) + list((root / 'rules').glob('*')) + list((root / 'agents').glob('*.md')):
+personal_docs = [f for files in skill_files.values() for f in files if f.suffix == '.md']
+for f in personal_docs + list((root / 'rules').glob('*')) + list((root / 'agents').glob('*.md')):
     if BANNED.search(f.read_text(encoding='utf-8', errors='ignore')):
         errors.append(f'{f.relative_to(root)}: references a rejected tool (gstack)')
 

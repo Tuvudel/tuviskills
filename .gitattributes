@@ -3,3 +3,4 @@ hooks/session-start text eol=lf
 hooks/*.cmd text eol=lf
 *.sh text eol=lf
 scripts/check-skills text eol=lf
+vendor/pstack.modes text eol=lf
