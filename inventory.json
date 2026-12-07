@@ -277,7 +277,7 @@
         "%USERPROFILE%\\.cursor\\skills\\better-writing"
       ],
       "files": {
-        "SKILL.md": "3a0364f3da472d956033ef60dda91d272414f2b2e1f2f7d9a4c265cafb30a154",
+        "SKILL.md": "6be48d9a86ff65d9b1250c83f1d817216b74c88e5360413a555b7223f4e455dc",
         "agents/openai.yaml": "a5aec7e0cbc87930962f139eff4341dcf87e83fd19b9447e3f614db2bc71de67"
       }
     },
@@ -346,8 +346,8 @@
       "files": {
         "SKILL.md": "29a60629d1d5bfd93e7d1ec43ac0088f8cece3ff751214826f45a2a99aea0b58",
         "flows.md": "9559aeb37cde588cffdae0a8ddc1750230cf9827553b0f76c69f92fbf6aa0370",
-        "scripts/slop-check": "9203430b795a57751568a7b26ccff88369c9ecc0c14b58f8450ad83b0ddf6edb",
-        "slop.md": "c89b9cfa62d5c652f172d5ebe6422e8ae1b3cc7d014029df1305776165066de0"
+        "scripts/slop-check": "1d260262e9d15c690354cb225e04db81ed077489151378d8dd85009a9778c66a",
+        "slop.md": "42d402b5d173d3a098859dcb968382ee9655cc70e921ca9c55af47c923e5e99d"
       }
     },
     {

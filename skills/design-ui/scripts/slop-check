@@ -24,6 +24,8 @@ ROWS = {
     'sparkle': 'Decorative badge / pill / sparkle / emoji',
     'border-shadow': 'Excess borders, dividers, shadows',
     'stat-strip': 'Made-up stats',
+    'default-palette': 'Default palette (indigo/violet or cream-paper)',
+    'disabled-instruction': 'Instruction on a disabled button',
     'slop-ok': 'Subtraction pass, step 0',
 }
 SLOP_OK = re.compile(r'slop-ok\b[ \t]*(?::[ \t]*(.*?))?[ \t]*(?:\*/|-->|\*?/?\}|$)')
@@ -72,6 +74,61 @@ ELEVATED = re.compile(r'menu|popover|popup|dialog|modal|dropdown|tooltip|toast|s
 STAT = re.compile(r'(?<![\w.$#-])\d[\d,.]*\s?(?:x|%|\+|k\+|K\+|M\+|ms)(?![\w])')
 SPARKLE = re.compile(r'\bSparkles?\w*|\bsparkles?\b|lucide-sparkle|\u2728|auto_awesome', re.I)
 EYEBROW_NAME = re.compile(r'(eyebrow|overline|kicker|pretitle|pre-title|supertitle)', re.I)
+# Tailwind indigo/violet 400–700: the usual default primary / accent.
+IV_HEX = {'818cf8', '6366f1', '4f46e5', '4338ca', 'a78bfa', '8b5cf6', '7c3aed', '6d28d9'}
+IV_CLASS = re.compile(
+    r'(?:^|\s)(?:[\w-]+:)*(?:'
+    r'(?:bg|text|fill|stroke|ring|border|outline|accent|decoration|caret|divide|shadow)-'
+    r'(?:indigo|violet)-(?:400|500|600|700)'
+    r'|(?:from|to|via)-(?:indigo|violet)-(?:\d+|\[#?[0-9a-fA-F]{3,8}\])'
+    r')(?:/\d+)?(?=\s|$)'
+)
+HEX = re.compile(r'#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b')
+ARB_HEX = re.compile(r'\[#([0-9a-fA-F]{3,8})\]')
+EDITORIAL = re.compile(
+    r'\b(Fraunces|Playfair(?:\s+Display)?|Cormorant(?:\s+(?:Garamond|Infant|Upright|Unicase))?)\b', re.I
+)
+INSTRUCTION = re.compile(r'^\s*(Select|Choose|Pick|Enter)\b.{0,80}\bto\b', re.I | re.S)
+def norm_hex(h):
+    h = h.lstrip('#').lower()
+    if len(h) == 3:
+        h = ''.join(c * 2 for c in h)
+    return h
+
+
+def is_iv_hex(h):
+    return norm_hex(h) in IV_HEX
+
+
+def is_cream_hex(h):
+    h = norm_hex(h)
+    if len(h) != 6 or any(c not in '0123456789abcdef' for c in h):
+        return False
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return r >= 240 and g >= 232 and 216 <= b <= 245 and r >= g >= b and (r - b) >= 4 and (g - b) >= 2
+
+
+def iv_in_classes(cls):
+    if IV_CLASS.search(cls):
+        return True
+    return any(is_iv_hex(h) for h in ARB_HEX.findall(cls))
+
+
+def is_disabled(attrs):
+    if re.search(r'\bdisabled\s*=\s*\{\s*false\s*\}', attrs):
+        return False
+    return bool(re.search(r'(?<![\w:-])disabled(?:\s*=\s*(?:\{[^}]*\}|"[^"]*"|\'[^\']*\'))?(?![\w:-])', attrs))
+
+
+def attr_val(attrs, name):
+    m = re.search(r'\b' + re.escape(name) + r'\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', attrs, re.I)
+    return next((g for g in m.groups() if g), '') if m else ''
+
+
+def is_button(name, attrs):
+    if name.lower() == 'button' or name.endswith('Button'):
+        return True
+    return name.lower() == 'input' and attr_val(attrs, 'type').lower() in ('button', 'submit', 'reset', '')
 
 
 def tokens(cls):
@@ -137,6 +194,10 @@ class Checker:
             has_shadow = any(drop_shadow(v) for v in re.findall(r'(?<![\w-])box-shadow\s*:([^;]*)', body))
             if has_border and has_shadow and not ELEVATED.search(sel) and not small_box(body):
                 self.hit(path, line, 'border-shadow', f'`{sel[:60]}` sets both border and box-shadow')
+            for h in HEX.findall(body):
+                if is_iv_hex(h):
+                    self.hit(path, line, 'default-palette', f'`{sel[:60]}` uses the default indigo/violet accent #{norm_hex(h)}')
+                    break
 
     def scan_markup(self, path, text):
         lineno = lambda pos: text.count('\n', 0, pos) + 1
@@ -157,6 +218,12 @@ class Checker:
             if closing:
                 for i in range(len(stack) - 1, -1, -1):
                     if stack[i][0] == name:
+                        opened = stack[i]
+                        if len(opened) > 3 and opened[3]:
+                            label = ' '.join(between.split())
+                            if INSTRUCTION.match(label):
+                                self.hit(path, opened[1], 'disabled-instruction',
+                                         f'disabled <{name}> label is a precondition, not the action')
                         del stack[i:]
                         break
                 continue
@@ -166,6 +233,19 @@ class Checker:
                 self.hit(path, pos, 'gradient-text', 'inline background-clip: text')
             if SPARKLE.search(name) or SPARKLE.search(cls):
                 self.hit(path, pos, 'sparkle', f'sparkle icon `{name}`')
+            if iv_in_classes(cls):
+                self.hit(path, pos, 'default-palette', 'Tailwind indigo/violet default accent or gradient class')
+            style = attr_val(attrs, 'style')
+            for h in HEX.findall(style):
+                if is_iv_hex(h):
+                    self.hit(path, pos, 'default-palette', f'inline style uses the default indigo/violet accent #{norm_hex(h)}')
+                    break
+            disabled = is_button(name, attrs) and is_disabled(attrs)
+            if disabled:
+                label = attr_val(attrs, 'aria-label') or attr_val(attrs, 'value')
+                if INSTRUCTION.match(label) and (selfclose or name.lower() in VOID or attr_val(attrs, 'aria-label')):
+                    self.hit(path, pos, 'disabled-instruction',
+                             f'disabled <{name}> label is a precondition, not the action')
             if tw_border_shadow(cls) and not ELEVATED.search(cls + name):
                 self.hit(path, pos, 'border-shadow', 'element has both a border and a shadow class')
             card = is_card(name, cls)
@@ -186,7 +266,7 @@ class Checker:
                 if pos - pending_upper[0] > 1:
                     pending_upper = None
             if not selfclose and name.lower() not in VOID:
-                stack.append((name, pos, card))
+                stack.append((name, pos, card, disabled if is_button(name, attrs) else False))
         # stat strip: 3+ literal metric figures in text nodes within 12 lines
         if path.suffix in ('.js', '.ts', '.mjs'):
             return
@@ -200,6 +280,19 @@ class Checker:
             if len(STAT.findall(' '.join(nodes[i:i + 12]))) >= 3:
                 self.hit(path, i + 1, 'stat-strip', 'three or more literal metric figures together; check each is real and sourced')
                 seen_until = i + 12
+
+    def scan_palette_combo(self, path, text):
+        """Flag a file that pairs a cream-paper background with an editorial serif."""
+        stripped = re.sub(r'/\*.*?\*/', lambda m: re.sub(r'[^\n]', ' ', m.group()), text, flags=re.S)
+        stripped = re.sub(r'<!--.*?-->', lambda m: re.sub(r'[^\n]', ' ', m.group()), stripped, flags=re.S)
+        fonts = list(EDITORIAL.finditer(stripped))
+        creams = [m for m in HEX.finditer(stripped) if is_cream_hex(m.group(1))]
+        if fonts and creams:
+            fm, cm = fonts[0], creams[0]
+            line = stripped.count('\n', 0, fm.start()) + 1
+            self.hit(path, line, 'default-palette',
+                     f'cream background (#{norm_hex(cm.group(1))}) plus editorial serif ({fm.group(1)}) — the second-order default palette')
+
 
 def files(paths):
     for root in paths:
@@ -249,6 +342,7 @@ def main(argv):
     for p, t in texts.items():
         if p.suffix in MARKUP:
             c.scan_markup(p, t)
+        c.scan_palette_combo(p, t)
     for path, line, rule, reason in sorted(set(c.hits)):
         print(f'{path}:{line}: [{rule}] {reason} (slop.md: {ROWS[rule]})')
     if '--show-exempt' in argv:

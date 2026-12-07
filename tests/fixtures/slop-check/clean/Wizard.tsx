@@ -8,6 +8,9 @@ export function Wizard({ status }) {
       <div className="dropdown-menu border shadow-lg">Menu</div>
       <h3>Billing</h3>
       <p>Uptime last 30 days: {status.uptime}%</p>
+      <button disabled>Import</button>
+      <button className="disabled:opacity-50">Select a plan</button>
+      <button disabled={false}>Select items to import</button>
     </div>
   );
 }

@@ -42,11 +42,11 @@ Never assemble a sentence from fragments around a variable (`"You have " + n + "
 
 ## Cut copy that repeats or decorates
 
-If deleting a string loses no information, delete it: eyebrows, subtitles that restate the title, intro lines, duplicate helper text, toasts for visible changes, unsourced claims. Patterns and exceptions: `design-ui` [slop.md](../design-ui/slop.md).
+If deleting a string loses no information, delete it: eyebrows, subtitles that restate the title, intro lines, duplicate helper text, toasts for visible changes, unsourced claims. Cut context leakage too: the person does not need the build, the stack, the prompt, or the server's state ("not processed yet", "in the queue") unless it is something they can act on. Patterns and exceptions: `design-ui` [slop.md](../design-ui/slop.md).
 
 ## Verb-first buttons
 
-A button label starts with a verb naming the action: "Send", "Save draft", "Delete project". Never "OK!", "Let's go!", or a bare "Yes" and "No" on a consequential action.
+A button label starts with a verb naming the action: "Send", "Save draft", "Delete project". Never "OK!", "Let's go!", or a bare "Yes" and "No" on a consequential action. A disabled button still names the action ("Import"), not the missing precondition ("Select items to import"); put the precondition next to the control if it isn't obvious.
 
 A confirmation button repeats the consequence, so the dialog is answerable without reading the body. "Delete this project?" offers `Delete project` and `Cancel`.
 

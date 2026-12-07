@@ -23,10 +23,13 @@ class SlopCheckTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         found = {(Path(f).name, int(l), rule) for f, l, rule in hits(r.stdout)}
         expected = {
-            ("Hero.tsx", 4, "eyebrow"), ("Hero.tsx", 5, "gradient-text"), ("Hero.tsx", 6, "border-shadow"),
-            ("Hero.tsx", 6, "emoji"), ("Hero.tsx", 7, "sparkle"), ("Hero.tsx", 9, "card-in-card"),
-            ("Hero.tsx", 12, "stat-strip"), ("style.css", 1, "eyebrow"), ("style.css", 2, "gradient-text"),
+            ("Hero.tsx", 4, "eyebrow"), ("Hero.tsx", 4, "default-palette"), ("Hero.tsx", 5, "gradient-text"),
+            ("Hero.tsx", 6, "border-shadow"), ("Hero.tsx", 6, "emoji"), ("Hero.tsx", 7, "sparkle"),
+            ("Hero.tsx", 9, "card-in-card"), ("Hero.tsx", 12, "stat-strip"),
+            ("style.css", 1, "eyebrow"), ("style.css", 2, "gradient-text"),
             ("style.css", 3, "border-shadow"), ("style.css", 4, "border-shadow"), ("page.html", 2, "eyebrow"),
+            ("Accent.tsx", 2, "default-palette"), ("palette.css", 1, "default-palette"),
+            ("palette.css", 2, "default-palette"), ("Disabled.tsx", 2, "disabled-instruction"),
         }
         self.assertEqual(found, expected, r.stdout)
 
@@ -52,6 +55,8 @@ class SlopCheckTests(unittest.TestCase):
         }, r.stdout)
         self.assertIn("[exempt border-shadow] floats over the map, needs both", r.stdout)
         self.assertIn("[exempt eyebrow] names the step the heading lacks", r.stdout)
+        self.assertIn("[exempt default-palette] brand indigo from the identity guidelines", r.stdout)
+        self.assertIn("[exempt disabled-instruction] the action itself is a selection", r.stdout)
         self.assertNotIn("[exempt", run(fixtures / "exempt").stdout)
 
 
